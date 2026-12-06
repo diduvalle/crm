@@ -77,6 +77,9 @@ td .tag{align-self:auto}
 /* o Badges e o Abrir andam juntos, encostados à direita */
 .tc-foot>.btn-ouro{margin-left:auto}
 .tc-foot>.btn-ouro~.btn{margin-left:0}
+/* o PDF e o Abrir andam juntos, encostados a direita */
+.tc-foot>.btn-pdf{margin-left:auto}
+.tc-foot>.btn-pdf~.btn{margin-left:0}
 /* cartão de escola */
 .esc-cab{display:flex;align-items:center;gap:10px}
 .esc-logo{width:40px;height:40px;border-radius:10px;object-fit:contain;background:#fff;border:1px solid var(--border);flex:none;padding:3px}
@@ -593,6 +596,7 @@ const I={
   escola:'M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M9 11h.01M15 11h.01M9 14h.01M15 14h.01',
   link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
   mais:'M12 5v14M5 12h14',
+  descarregar:'M12 4v10M8 11l4 4 4-4M5 19h14',
   lapis:'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM14 6l4 4',
   lixo:'M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13',
   olho:'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
@@ -1888,6 +1892,8 @@ async function carregarTestes(){
         <div class="muted" style="font-size:.8rem">${plural(+t.n_perguntas||0,'pergunta','perguntas')} · ${nm(t.pontos)} pontos · ${plural(+t.n_aplicacoes||0,'aplicação','aplicações')}</div>
         <div class="tc-foot">
           <button class="tc-lixo" data-apagar-teste="${t.id}" title="Apagar o teste">${ic('lixo')}</button>
+          <button class="btn-sec btn-sm btn-pdf" data-pdf-teste="${t.id}"
+            title="Descarregar as perguntas com as respostas certas">${ic('descarregar')}PDF</button>
           <button class="btn btn-sm" data-editar-teste="${t.id}">${ic('lapis')}Abrir</button>
         </div>
       </article>`).join('')}</div>`;
@@ -1896,6 +1902,8 @@ async function carregarTestes(){
     ()=>editarTeste(b.dataset.editarTeste)));
   document.querySelectorAll('[data-apagar-teste]').forEach(b=>b.addEventListener('click',
     ()=>apagarTeste(testes.find(t=>t.id===b.dataset.apagarTeste))));
+  document.querySelectorAll('[data-pdf-teste]').forEach(b=>b.addEventListener('click',
+    e=>pdfDoTeste(b.dataset.pdfTeste,e.currentTarget)));
 }
 
 async function apagarTeste(t){
@@ -1914,6 +1922,128 @@ async function apagarTeste(t){
 }
 
 /* ---------- O construtor ---------- */
+/* ---------- A chave de correcao em papel ----------
+   O teste vive no ecra, mas a orientacao pede um documento. Este sai com
+   as perguntas tal como o formando as ve e a resposta certa assinalada.
+
+   A marca e um visto E negrito, nunca so a cor: isto acaba impresso a
+   preto e branco, e uma chave que se perde na fotocopiadora nao serve
+   de chave. A numeracao recomeca em cada parte - e assim que ele conta
+   as perguntas no mapa de correcao - e um numero que ja venha escrito no
+   enunciado tira-se, para nao sair "1. 1. Qual...". */
+function numeroDaFrente(txt){
+  return String(txt||'').replace(/^\s*\d+\s*[.)\u2013-]\s*/, '');
+}
+function htmlChaveTeste(t){
+  const itens=(t.itens||[]).filter(it=>it.tipo!=='seccao'||true);
+  const perguntas=itens.filter(it=>it.tipo!=='seccao');
+  const total=perguntas.reduce((a,it)=>a+(+it.pontos||0),0);
+  const cot=n=>nm(n)+(Math.abs(+n)===1?' ponto':' pontos');
+  let n=0;
+  const corpo=itens.map(it=>{
+    if(it.tipo==='seccao'){
+      n=0;
+      return '<h2>'+esc(it.enunciado)+(it.ajuda?'<span>'+esc(it.ajuda)+'</span>':'')+'</h2>';
+    }
+    n++;
+    let ops='';
+    if(it.tipo==='escolha'){
+      ops=(it.opcoes||[]).map((o,j)=>{
+        const certa=it.certa===j;
+        return '<li class="'+(certa?'certa':'')+'">'+
+          '<span class="marca">'+(certa?'&#10003;':'')+'</span>'+
+          '<span>'+esc(o)+'</span></li>';   /* tal e qual o formando as ve, letras incluidas */
+      }).join('');
+      ops='<ul class="ops">'+ops+'</ul>';
+    }else if(it.tipo==='vf'){
+      ops='<ul class="ops vf">'+[[true,'Verdadeiro'],[false,'Falso']].map(p=>
+        '<li class="'+(it.certa===p[0]?'certa':'')+'">'+
+        '<span class="marca">'+(it.certa===p[0]?'&#10003;':'')+'</span>'+
+        '<span>'+p[1]+'</span></li>').join('')+'</ul>';
+    }else{
+      ops='<div class="aberta">Resposta de desenvolvimento'+
+        (it.ajuda?' &middot; '+esc(it.ajuda):'')+'</div>';
+    }
+    return '<section class="p">'+
+      '<div class="p-cab"><span class="p-n">'+n+'.</span>'+
+      '<span class="p-e">'+esc(numeroDaFrente(it.enunciado))+'</span>'+
+      '<span class="p-pt">'+cot(it.pontos)+'</span></div>'+ops+'</section>';
+  }).join('');
+
+  const hoje=new Date().toLocaleDateString('pt-PT',{day:'2-digit',month:'long',year:'numeric'});
+  return '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8">'+
+  '<title>'+esc(t.titulo)+' - chave de correção</title>'+
+  '<link rel="preconnect" href="https://fonts.googleapis.com">'+
+  '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'+
+  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap">'+
+  '<style>'+
+  '@page{size:A4;margin:16mm 15mm 18mm}'+
+  '*{box-sizing:border-box}html,body{margin:0;padding:0}'+
+  'body{font-family:Archivo,system-ui,-apple-system,Arial,sans-serif;color:#172a36;'+
+    'font-size:12.5px;line-height:1.5;background:#eef2f5}'+
+  '.folha{background:#fff;width:794px;max-width:100%;margin:24px auto;padding:42px 46px 54px;'+
+    'box-shadow:0 10px 40px rgba(0,0,0,.13);border-radius:4px}'+
+  '.cab{border-bottom:3px solid #0078bf;padding-bottom:14px;margin-bottom:22px}'+
+  '.cab .ufcd{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#0078bf}'+
+  '.cab h1{margin:4px 0 2px;font-size:21px;font-weight:800;letter-spacing:-.01em}'+
+  '.cab .sub{font-size:12px;color:#5f6f7a}'+
+  '.selo{display:inline-block;margin-top:9px;background:#e0eff7;color:#005e95;'+
+    'font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;'+
+    'padding:4px 10px;border-radius:999px}'+
+  'h2{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#005e95;'+
+    'margin:26px 0 10px;padding-bottom:6px;border-bottom:1px solid #dbe3ea;page-break-after:avoid}'+
+  'h2 span{display:block;font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:#5f6f7a;margin-top:2px}'+
+  '.p{margin:0 0 15px;page-break-inside:avoid}'+
+  '.p-cab{display:flex;gap:8px;align-items:baseline}'+
+  '.p-n{font-weight:700;color:#0078bf;min-width:20px}'+
+  '.p-e{flex:1;font-weight:600}'+
+  '.p-pt{font-size:11px;color:#5f6f7a;white-space:nowrap}'+
+  '.ops{list-style:none;margin:6px 0 0;padding:0 0 0 28px}'+
+  '.ops li{display:flex;gap:7px;align-items:baseline;padding:2.5px 7px 2.5px 0;border-radius:5px}'+
+  '.ops .marca{width:14px;flex:none;color:#0078bf;font-weight:700}'+
+  '.ops .certa{background:#e0eff7;font-weight:700}'+
+  '.ops.vf li{display:inline-flex;margin-right:16px;padding:2.5px 9px 2.5px 5px}'+
+  '.aberta{margin:6px 0 0 28px;font-size:11.5px;color:#5f6f7a;font-style:italic}'+
+  '.pe{margin-top:28px;padding-top:12px;border-top:1px solid #dbe3ea;'+
+    'font-size:11px;color:#5f6f7a;display:flex;justify-content:space-between;gap:12px}'+
+  '@media print{html,body{background:#fff}body{font-size:10.5pt}'+
+    '.folha{width:auto;max-width:none;margin:0;padding:0;box-shadow:none;border-radius:0}'+
+    '.ops .certa{background:#e0eff7!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    '.cab,.selo{-webkit-print-color-adjust:exact;print-color-adjust:exact}}'+
+  '</style></head><body><div class="folha">'+
+  '<header class="cab">'+(t.modulo?'<div class="ufcd">UFCD '+esc(t.modulo)+'</div>':'')+
+  '<h1>'+esc(t.titulo)+'</h1>'+
+  (t.descricao?'<div class="sub">'+esc(t.descricao)+'</div>':'')+
+  '<div class="selo">Chave de correção</div></header>'+
+  corpo+
+  '<div class="pe"><span>'+plural(perguntas.length,'pergunta','perguntas')+
+  ' &middot; '+nm(total)+' pontos</span><span>'+esc(hoje)+'</span></div>'+
+  '</div></body></html>';
+}
+/* o rodape de impressao do browser mostra o endereco; sem nome sairia "about:blank" */
+function abrirImpressao(html,nome){
+  const w=window.open('','_blank');
+  if(!w) return toast('Permite as janelas para este site e tenta outra vez.','err');
+  w.document.write(html); w.document.close();
+  try{ w.history.replaceState({},'',(nome||'documento').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-')
+    .replace(/^-+|-+$/g,'').toLowerCase()); }catch(e){}
+  /* esperar pelas letras: sem isto a primeira impressao sai com a fonte do sistema */
+  const imprimir=()=>{ try{ w.print(); }catch(e){} };
+  setTimeout(()=>{ (w.document.fonts&&w.document.fonts.ready
+    ? w.document.fonts.ready.then(imprimir).catch(imprimir) : imprimir()); }, 400);
+}
+/* a lista de testes nao traz as respostas certas - vao-se buscar agora */
+async function pdfDoTeste(id,btn){
+  if(btn){ btn.disabled=true; btn.classList.add('a-rodar'); }
+  try{
+    const t=await rpc('teste_ler',{p_token:sessao.token,p_id:id});
+    if(!t||!(t.itens||[]).length) return toast('Este teste ainda não tem perguntas.','warn');
+    abrirImpressao(htmlChaveTeste(t),t.titulo+'-chave');
+  }catch(e){ tratar(e); }
+  finally{ if(btn){ btn.disabled=false; btn.classList.remove('a-rodar'); } }
+}
+
 async function editarTeste(id){
   if(id){
     try{ testeEdit=await rpc('teste_ler',{p_token:sessao.token,p_id:id}); }
@@ -2400,13 +2530,15 @@ function pintarAplicacao(){
     </div>
 
     <div class="table-wrap" style="margin-bottom:22px"><table><thead><tr>
-      <th>Formando</th><th>Estado</th><th>Entregue</th><th>Nota</th><th></th>
+      <th>Formando</th><th>Estado</th><th>Entregue</th><th>Nota</th>
+      <th title="A nota a valer 90% - os outros 10% são o desempenho em sala">Pauta (90%)</th><th></th>
     </tr></thead><tbody>${pauta.map(l=>`
       <tr>
         <td><div class="cell-main">${esc(l.nome)}</div><div class="cell-sub">${esc(l.email||'sem email')}</div></td>
         <td>${estadoLinha(l)}</td>
         <td>${l.submetido_em?dt(l.submetido_em):'<span class="muted">-</span>'}</td>
         <td>${l.nota!=null?`<strong>${nm(l.nota)}</strong> <span class="muted">/ ${nm(a.pontos_total)}</span>`:'<span class="muted">-</span>'}</td>
+        <td>${l.nota!=null?`<strong>${nm(l.nota*0.9)}</strong> <span class="muted">/ ${nm(a.pontos_total)}</span>`:'<span class="muted">-</span>'}</td>
         <td class="t-right">${l.resposta_id&&l.submetido_em
           ? `<button class="btn-sec btn-xs" data-corrigir="${l.resposta_id}">${l.corrigido_em?'Rever':'Corrigir'}</button>`
           : (l.acesso_id&&l.enviado_em?`<button class="btn-ghost btn-xs" data-reenviar="${l.acesso_id}">Reenviar</button>`:'')}</td>
@@ -2680,7 +2812,8 @@ function modalCorrigir(l){
         <textarea id="cGeral" style="min-height:80px" placeholder="O que correu bem, o que falta trabalhar">${esc(l.comentario||'')}</textarea></div>
     </div>
     <div class="modal-foot">
-      <div class="nota-fim">Nota: <span class="v" id="cNota">-</span> <span class="muted">/ ${nm(a.pontos_total)}</span></div>
+      <div class="nota-fim">Nota: <span class="v" id="cNota">-</span> <span class="muted">/ ${nm(a.pontos_total)}</span>
+        <span class="muted" id="cNota90" title="A nota a valer 90% da classificação"></span></div>
       <div style="display:flex;gap:10px">
         <button class="btn-sec" data-fechar>Cancelar</button>
         <button class="btn" id="cGuardar">${ic('ok')}Guardar correção</button>
@@ -2699,6 +2832,8 @@ function modalCorrigir(l){
       }
     });
     f.querySelector('#cNota').textContent=nm(s);
+    const e90=f.querySelector('#cNota90');
+    if(e90) e90.textContent='\u00b7 '+nm(s*0.9)+' a 90%';
   };
   f.querySelectorAll('[data-p]').forEach(i=>i.addEventListener('input',soma));
   soma();
@@ -2721,7 +2856,7 @@ function modalCorrigir(l){
 /* A pauta em CSV: uma linha por formando, uma coluna por pergunta. */
 function csvPauta(a){
   const perg=aplItens.filter(it=>it.tipo!=='seccao');
-  const cab=['Formando','Utilizador','Email','Enviado','Abriu','Entregue','Nota','Total','Percentagem']
+  const cab=['Formando','Utilizador','Email','Enviado','Abriu','Entregue','Nota','Pauta (90%)','Total','Percentagem']
     .concat(perg.map((it,i)=>'P'+(i+1)));
   const val=(it,v)=>{
     if(v===undefined||v===null||v==='') return '';
@@ -2733,7 +2868,7 @@ function csvPauta(a){
     l.nome,l.username||'',l.email||'',
     l.enviado_em?dt(l.enviado_em):'', l.primeiro_clique?dt(l.primeiro_clique):'',
     l.submetido_em?dt(l.submetido_em):'',
-    l.nota!=null?nm(l.nota):'', nm(a.pontos_total),
+    l.nota!=null?nm(l.nota):'', l.nota!=null?nm(l.nota*0.9):'', nm(a.pontos_total),
     l.nota!=null&&+a.pontos_total?Math.round(l.nota/a.pontos_total*100)+'%':''
   ].concat(perg.map(it=>val(it,(l.respostas||{})[it.id]))));
   const cel=x=>{ const s=String(x==null?'':x); return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
