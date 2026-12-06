@@ -80,6 +80,13 @@ td .tag{align-self:auto}
 /* o PDF e o Abrir andam juntos, encostados a direita */
 .tc-foot>.btn-pdf{margin-left:auto}
 .tc-foot>.btn-pdf~.btn{margin-left:0}
+/* a sugestao de pontuacao, ao lado da cotacao */
+.sug{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--g200);background:var(--g50);
+  color:var(--g800);border-radius:999px;padding:3px 10px;font-size:.76rem;font-weight:700;
+  cursor:pointer;white-space:nowrap}
+.sug:hover{background:var(--g100)}
+.sug-det{margin:4px 0 0;font-size:.74rem;color:var(--muted)}
+.sug-det b{font-weight:700;color:var(--muted2)}
 /* cartão de escola */
 .esc-cab{display:flex;align-items:center;gap:10px}
 .esc-logo{width:40px;height:40px;border-radius:10px;object-fit:contain;background:#fff;border:1px solid var(--border);flex:none;padding:3px}
@@ -1922,6 +1929,67 @@ async function apagarTeste(t){
 }
 
 /* ---------- O construtor ---------- */
+/* ---------- A sugestao de pontuacao ----------
+   Quem corrige le tudo e da a nota. Isto e so uma referencia: conta
+   quantos dos topicos exigidos aparecem na resposta.
+
+   O criterio esta escrito uma linha por topico - "Rotulo: termo / outro
+   termo" - e basta UMA das formas aceites aparecer para o topico contar.
+   E de proposito que nao se exige a frase toda: duas pessoas dizem a
+   mesma coisa por palavras diferentes, e o que se procura e a ideia.
+   Uma forma de varias palavras conta com metade delas ("qualidade dos
+   dados" bate com "dados de qualidade" e com "dados fiaveis"). Exigir
+   todas deixava de fora respostas certas, medido nas de 2025.
+
+   As palavras comparam-se pela raiz (seis letras, uma prefixo da outra),
+   senao "integracao" e "integrar" passavam por conceitos diferentes. O
+   plural desfaz-se ANTES de cortar: cortadas cruas, "relacoes" e
+   "relacao" davam relaco e relaca, e nunca se encontravam. */
+function raizPal(w){
+  let s=String(w).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(/(oes|aes)$/.test(s)) s=s.slice(0,-3)+'ao';
+  else if(/(ais|eis|ois|uis)$/.test(s)) s=s.slice(0,-2)+'l';
+  else if(/ns$/.test(s)) s=s.slice(0,-2)+'m';
+  else if(/[rzs]es$/.test(s)) s=s.slice(0,-2);
+  else if(/s$/.test(s)&&s.length>3) s=s.slice(0,-1);
+  return s.slice(0,6);
+}
+/* passam pela mesma raiz que o texto, senao "todos" virava "todo" e escapava */
+const SEM_VALOR=new Set(['para','como','que','com','dos','das','uma','duma','pelo','pela','mais',
+  'nao','sua','seu','seus','suas','por','sem','ser','este','esta','isso','aos','nas','nos','ter',
+  'tem','entre','sobre','quando','onde','deve','devem','todos','todas','pode','podem','assim',
+  'forma','atrav','ainda','depoi','antes','outro','outra','muito','cada','qual','quais'].map(raizPal));
+const palavrasDe=t=>String(t||'').split(/[^A-Za-z0-9\u00C0-\u024F]+/)
+  .map(raizPal).filter(w=>w.length>3&&!SEM_VALOR.has(w));
+function topicosDe(esperado){
+  return String(esperado||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
+    const i=l.indexOf(':');
+    const rotulo=(i>0?l.slice(0,i):l).trim();
+    const corpo=i>0?l.slice(i+1):l;
+    return {rotulo, termos:corpo.split('/').map(palavrasDe).filter(t=>t.length)};
+  }).filter(t=>t.termos.length);
+}
+function sugerirPontos(esperado,resposta,pontos){
+  const ts=topicosDe(esperado);
+  if(!ts.length) return null;
+  const ws=palavrasDe(resposta);
+  if(!ws.length) return {valor:0,n:0,total:ts.length,faltam:ts.map(t=>t.rotulo)};
+  const bate=(a,b)=>a.startsWith(b)||b.startsWith(a);
+  /* uma palavra que esta em dois topicos ("dados" em "decisoes com dados"
+     e em "qualidade dos dados") nao diz qual deles foi dito: sozinha nao
+     chega para uma forma de varias palavras */
+  const conta={};
+  ts.forEach(t=>new Set(t.termos.flat()).forEach(p=>{ conta[p]=(conta[p]||0)+1; }));
+  const cobre=termo=>{
+    const ach=termo.filter(p=>ws.some(w=>bate(w,p)));
+    return ach.length>=Math.ceil(termo.length/2)&&(termo.length===1||ach.some(p=>conta[p]<2));
+  };
+  const feitos=ts.map(t=>t.termos.some(cobre));
+  const n=feitos.filter(Boolean).length;
+  const v=Math.max(0,Math.min(+pontos||0, Math.round((+pontos||0)*n/ts.length/0.25)*0.25));
+  return {valor:v, n, total:ts.length, faltam:ts.filter((t,i)=>!feitos[i]).map(t=>t.rotulo)};
+}
+
 /* ---------- A chave de correcao em papel ----------
    O teste vive no ecra, mas a orientacao pede um documento. Este sai com
    as perguntas tal como o formando as ve e a resposta certa assinalada.
@@ -1961,8 +2029,12 @@ function htmlChaveTeste(t){
         '<span class="marca">'+(it.certa===p[0]?'&#10003;':'')+'</span>'+
         '<span>'+p[1]+'</span></li>').join('')+'</ul>';
     }else{
+      const tp=topicosDe(it.esperado);
       ops='<div class="aberta">Resposta de desenvolvimento'+
-        (it.ajuda?' &middot; '+esc(it.ajuda):'')+'</div>';
+        (it.ajuda?' &middot; '+esc(it.ajuda):'')+'</div>'+
+        (tp.length?'<div class="crit"><b>M&iacute;nimo esperado</b><ul>'+
+          String(it.esperado).split('\n').map(l=>l.trim()).filter(Boolean)
+            .map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul></div>':'');
     }
     return '<section class="p">'+
       '<div class="p-cab"><span class="p-n">'+n+'.</span>'+
@@ -2004,6 +2076,10 @@ function htmlChaveTeste(t){
   '.ops .certa{background:#e0eff7;font-weight:700}'+
   '.ops.vf li{display:inline-flex;margin-right:16px;padding:2.5px 9px 2.5px 5px}'+
   '.aberta{margin:6px 0 0 28px;font-size:11.5px;color:#5f6f7a;font-style:italic}'+
+  '.crit{margin:7px 0 0 28px;padding:9px 12px;background:#f2f8fc;border-left:3px solid #8cc2e2;border-radius:0 5px 5px 0}'+
+  '.crit b{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#005e95;margin-bottom:4px}'+
+  '.crit ul{margin:0;padding-left:16px;font-size:11.5px;color:#172a36}'+
+  '.crit li{margin:1px 0}'+
   '.pe{margin-top:28px;padding-top:12px;border-top:1px solid #dbe3ea;'+
     'font-size:11px;color:#5f6f7a;display:flex;justify-content:space-between;gap:12px}'+
   '@media print{html,body{background:#fff}body{font-size:10.5pt}'+
@@ -2051,7 +2127,7 @@ async function editarTeste(id){
   }else{
     testeEdit={id:null,titulo:'',descricao:'',modulo:'',espaco_id:null,chave_ok:false,itens:[]};
   }
-  testeEdit.itens=(testeEdit.itens||[]).map(it=>({...it,
+  testeEdit.itens=(testeEdit.itens||[]).map(it=>({...it, esperado:it.esperado||'',
     opcoes:Array.isArray(it.opcoes)?it.opcoes:[],
     certa:(it.certa===undefined?null:it.certa)}));
   lembrar(testeEdit&&testeEdit.id?'teste/'+encodeURIComponent(testeEdit.id):'testes');
@@ -2104,7 +2180,7 @@ function pintarTeste(){
   document.querySelectorAll('#vTeste [data-add]').forEach(b=>b.addEventListener('click',()=>{
     lerCampos();
     const tipo=b.dataset.add;
-    testeEdit.itens.push({id:null,tipo,enunciado:'',ajuda:'',
+    testeEdit.itens.push({id:null,tipo,enunciado:'',ajuda:'',esperado:'',
       opcoes:tipo==='escolha'?['','','','']:[],
       certa:null,pontos:tipo==='seccao'?0:(tipo==='vf'?0.5:1)});
     pintarItens();
@@ -2139,7 +2215,12 @@ function pintarItens(){
         <span class="hint">A afirmação acima é verdadeira ou falsa?</span>
       </div>`;
     }else if(it.tipo==='aberta'){
-      corpo=`<span class="hint">Resposta escrita. Corriges à mão, com os pontos que deres a cada um.</span>`;
+      /* o critério é do formador: nunca viaja para a página do formando */
+      corpo=`<span class="hint">Resposta escrita. Corriges à mão, com os pontos que deres a cada um.</span>
+      <div class="field" style="margin-top:10px"><label>Mínimo esperado (só tu vês)</label>
+        <textarea class="op-in" data-esperado="${i}" style="min-height:76px"
+          placeholder="Um tópico por linha - Rótulo: termo / outra forma de o dizer">${esc(it.esperado||'')}</textarea>
+        <div class="hint">Sai na chave em PDF e sugere uma pontuação ao corrigir. Basta uma das formas aceites aparecer para o tópico contar.</div></div>`;
     }else{
       corpo=`<input class="op-in" data-ajuda="${i}" value="${esc(it.ajuda)}" placeholder="Subtítulo da secção (opcional)" style="margin-top:10px">`;
     }
@@ -2214,6 +2295,7 @@ function lerCampos(){
   }
   document.querySelectorAll('#tItens [data-enun]').forEach(el=>{ T.itens[+el.dataset.enun].enunciado=el.value; });
   document.querySelectorAll('#tItens [data-ajuda]').forEach(el=>{ T.itens[+el.dataset.ajuda].ajuda=el.value; });
+  document.querySelectorAll('#tItens [data-esperado]').forEach(el=>{ T.itens[+el.dataset.esperado].esperado=el.value; });
   document.querySelectorAll('#tItens [data-pontos]').forEach(el=>{ T.itens[+el.dataset.pontos].pontos=+el.value||0; });
   document.querySelectorAll('#tItens [data-op]').forEach(el=>{
     const p=el.dataset.op.split('|'); T.itens[+p[0]].opcoes[+p[1]]=el.value;
@@ -2254,6 +2336,7 @@ async function guardarTeste(ev){
     }
     if(it.tipo==='aberta'||it.tipo==='seccao') certa=null;
     return {id:it.id||null,tipo:it.tipo,enunciado:it.enunciado||'',ajuda:it.ajuda||'',
+      esperado:it.esperado||'',
       opcoes,certa,pontos:it.tipo==='seccao'?0:(+it.pontos||0)};
   });
   try{
@@ -2421,6 +2504,12 @@ async function abrirAplicacao(a){
     aplAtual={...a,...d};
     pauta=await rpc('teste_pauta',{p_token:sessao.token,p_aplicacao_id:a.id});
   }catch(e){ return tratar(e); }
+  /* o criterio vem do teste e nao da copia congelada: afinado hoje,
+     vale ja para corrigir o que foi entregue ontem. Sem o SQL 18 em
+     cima, fica vazio e a correcao faz-se como sempre se fez. */
+  aplEsperados={};
+  try{ aplEsperados=await rpc('teste_esperados',{p_token:sessao.token,p_aplicacao_id:a.id})||{}; }
+  catch(e){ aplEsperados={}; }
   aplAssinatura=assinaturaPauta(pauta); aplVistoEm=new Date();
   pintarAplicacao();
   arrancarRelogioApl();
@@ -2438,6 +2527,8 @@ async function abrirAplicacao(a){
    a pena bater no servidor por trás). Ao voltar ao separador, lê logo. */
 const APL_INTERVALO=20000;
 let aplRelogio=null, aplAssinatura='', aplVistoEm=null;
+/* o minimo esperado de cada pergunta aberta, so para quem corrige */
+let aplEsperados={};
 
 const horas=d=>d?d.toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'';
 function assinaturaPauta(l){
@@ -2792,13 +2883,17 @@ function modalCorrigir(l){
         <strong style="margin-left:auto">${nm(ganhos||0)} / ${nm(it.pontos)}</strong></div>`;
     }else{
       resp=`<div class="dada">${dada?esc(dada):'<span class="muted">(sem resposta)</span>'}</div>`;
+      const sg=sugerirPontos(aplEsperados[it.id], dada, it.pontos);
       extra=`<div class="linha">
         <label class="hint">Pontos</label>
-        <input type="number" step="0.5" min="0" max="${it.pontos}" data-p="${it.id}"
+        <input type="number" step="0.25" min="0" max="${it.pontos}" data-p="${it.id}"
           value="${ganhos!==undefined?ganhos:''}" placeholder="0">
         <span class="hint">de ${nm(it.pontos)}</span>
+        ${sg?`<button type="button" class="sug" data-sug="${it.id}" data-v="${sg.valor}"
+          title="Preenche com ${nm(sg.valor)} - a nota continua a ser tua">sugestão ${nm(sg.valor)}</button>`:''}
         <input type="text" data-c="${it.id}" value="${esc((l.comentarios||{})[it.id]||'')}" placeholder="Comentário (opcional)">
-      </div>`;
+      </div>${sg?`<div class="sug-det"><b>${sg.n} de ${sg.total}</b> ${sg.total===1?'tópico':'tópicos'}${
+        sg.faltam.length?' · falta: '+esc(sg.faltam.join(', ')):' · está lá tudo'}</div>`:''}`;
     }
     return `<div class="corrigir-q">
       <div class="enun">${n}. ${esc(it.enunciado)}</div>${resp}${extra}</div>`;
@@ -2835,6 +2930,10 @@ function modalCorrigir(l){
     const e90=f.querySelector('#cNota90');
     if(e90) e90.textContent='\u00b7 '+nm(s*0.9)+' a 90%';
   };
+  f.querySelectorAll('[data-sug]').forEach(b=>b.addEventListener('click',()=>{
+    const c=f.querySelector('[data-p="'+b.dataset.sug+'"]');
+    if(c){ c.value=b.dataset.v; c.focus(); soma(); }
+  }));
   f.querySelectorAll('[data-p]').forEach(i=>i.addEventListener('input',soma));
   soma();
 
