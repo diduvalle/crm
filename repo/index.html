@@ -87,6 +87,14 @@ td .tag{align-self:auto}
 .sug:hover{background:var(--g100)}
 .sug-det{margin:4px 0 0;font-size:.74rem;color:var(--muted)}
 .sug-det b{font-weight:700;color:var(--muted2)}
+.sug-det:empty{display:none}
+.sug-afinar{background:none;border:0;padding:0;font:inherit;color:var(--g800);font-weight:600;
+  cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.sug-afinar:hover{color:var(--g900, var(--g800))}
+.sug-ed{margin:8px 0 0;padding:10px 12px;border:1px solid var(--g200);border-radius:10px;background:var(--g50)}
+.sug-ed textarea{width:100%;min-height:96px;font-size:.8rem;line-height:1.45;background:#fff}
+.sug-ed-pe{display:flex;align-items:center;gap:8px;margin-top:8px}
+.sug-ed-pe .hint{margin-right:auto}
 /* cartão de escola */
 .esc-cab{display:flex;align-items:center;gap:10px}
 .esc-logo{width:40px;height:40px;border-radius:10px;object-fit:contain;background:#fff;border:1px solid var(--border);flex:none;padding:3px}
@@ -1969,10 +1977,13 @@ function topicosDe(esperado){
     return {rotulo, termos:corpo.split('/').map(palavrasDe).filter(t=>t.length)};
   }).filter(t=>t.termos.length);
 }
-function sugerirPontos(esperado,resposta,pontos){
+function sugerirPontos(esperado,resposta,pontos,enunciado){
   const ts=topicosDe(esperado);
   if(!ts.length) return null;
-  const ws=palavrasDe(resposta);
+  /* o que o aluno copia da pergunta nao conta: "Qual a relacao entre
+     Marketing Relacional e um CRM?" punha "relacao" em todas as respostas */
+  const eco=new Set(palavrasDe(enunciado));
+  const ws=palavrasDe(resposta).filter(w=>!eco.has(w));
   if(!ws.length) return {valor:0,n:0,total:ts.length,faltam:ts.map(t=>t.rotulo)};
   const bate=(a,b)=>a.startsWith(b)||b.startsWith(a);
   /* uma palavra que esta em dois topicos ("dados" em "decisoes com dados"
@@ -2507,8 +2518,8 @@ async function abrirAplicacao(a){
   /* o criterio vem do teste e nao da copia congelada: afinado hoje,
      vale ja para corrigir o que foi entregue ontem. Sem o SQL 18 em
      cima, fica vazio e a correcao faz-se como sempre se fez. */
-  aplEsperados={};
-  try{ aplEsperados=await rpc('teste_esperados',{p_token:sessao.token,p_aplicacao_id:a.id})||{}; }
+  aplEsperados={}; aplComEsperado=false;
+  try{ aplEsperados=await rpc('teste_esperados',{p_token:sessao.token,p_aplicacao_id:a.id})||{}; aplComEsperado=true; }
   catch(e){ aplEsperados={}; }
   aplAssinatura=assinaturaPauta(pauta); aplVistoEm=new Date();
   pintarAplicacao();
@@ -2527,8 +2538,9 @@ async function abrirAplicacao(a){
    a pena bater no servidor por trás). Ao voltar ao separador, lê logo. */
 const APL_INTERVALO=20000;
 let aplRelogio=null, aplAssinatura='', aplVistoEm=null;
-/* o minimo esperado de cada pergunta aberta, so para quem corrige */
-let aplEsperados={};
+/* o minimo esperado de cada pergunta aberta, so para quem corrige; o
+   aplComEsperado diz se o servidor ja o sabe guardar (SQL 18 em cima) */
+let aplEsperados={}, aplComEsperado=false;
 
 const horas=d=>d?d.toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'';
 function assinaturaPauta(l){
@@ -2855,6 +2867,16 @@ function modalCorrigir(l){
   const a=aplAtual;
   const pontosMao={}, coment={};
   (l.pontos||{}) && Object.keys(l.pontos||{}).forEach(k=>{ pontosMao[k]=+l.pontos[k]; });
+  /* a sugestao e a linha do que falta; redesenham-se quando o minimo e afinado */
+  const sugChip=(it,sg)=>sg?`<button type="button" class="sug" data-sug="${it.id}" data-v="${sg.valor}"
+    title="Preenche com ${nm(sg.valor)} - a nota continua a ser tua">sugestão ${nm(sg.valor)}</button>`:'';
+  const sugDet=(it,sg)=>{
+    if(!aplComEsperado) return '';
+    const af=`<button type="button" class="sug-afinar" data-afinar="${it.id}">${sg?'afinar o mínimo':'definir o mínimo esperado'}</button>`;
+    if(!sg) return af;
+    return `<b>${sg.n} de ${sg.total}</b> ${sg.total===1?'tópico':'tópicos'}${
+      sg.faltam.length?' · falta: '+esc(sg.faltam.join(', ')):' · está lá tudo'} · ${af}`;
+  };
   let n=0;
   const corpo=aplItens.map(it=>{
     if(it.tipo==='seccao') return `<div class="corrigir-q"><div class="enun" style="color:var(--muted)">${esc(it.enunciado)}</div></div>`;
@@ -2883,17 +2905,23 @@ function modalCorrigir(l){
         <strong style="margin-left:auto">${nm(ganhos||0)} / ${nm(it.pontos)}</strong></div>`;
     }else{
       resp=`<div class="dada">${dada?esc(dada):'<span class="muted">(sem resposta)</span>'}</div>`;
-      const sg=sugerirPontos(aplEsperados[it.id], dada, it.pontos);
+      const sg=sugerirPontos(aplEsperados[it.id], dada, it.pontos, it.enunciado);
       extra=`<div class="linha">
         <label class="hint">Pontos</label>
         <input type="number" step="0.25" min="0" max="${it.pontos}" data-p="${it.id}"
           value="${ganhos!==undefined?ganhos:''}" placeholder="0">
         <span class="hint">de ${nm(it.pontos)}</span>
-        ${sg?`<button type="button" class="sug" data-sug="${it.id}" data-v="${sg.valor}"
-          title="Preenche com ${nm(sg.valor)} - a nota continua a ser tua">sugestão ${nm(sg.valor)}</button>`:''}
+        <span data-sugchip="${it.id}">${sugChip(it,sg)}</span>
         <input type="text" data-c="${it.id}" value="${esc((l.comentarios||{})[it.id]||'')}" placeholder="Comentário (opcional)">
-      </div>${sg?`<div class="sug-det"><b>${sg.n} de ${sg.total}</b> ${sg.total===1?'tópico':'tópicos'}${
-        sg.faltam.length?' · falta: '+esc(sg.faltam.join(', ')):' · está lá tudo'}</div>`:''}`;
+      </div><div class="sug-det" data-sugdet="${it.id}">${sugDet(it,sg)}</div>${aplComEsperado?`
+      <div class="sug-ed" data-suged="${it.id}" hidden>
+        <textarea class="op-in" data-esptxt="${it.id}"
+          placeholder="Um tópico por linha - Rótulo: termo / outra forma de o dizer"></textarea>
+        <div class="sug-ed-pe"><span class="hint">Uma linha por tópico: <b>Rótulo: forma / outra forma</b>.
+          Vale para o teste inteiro, nesta e nas próximas entregas.</span>
+          <button type="button" class="btn-sec btn-sm" data-afinar-fechar="${it.id}">Cancelar</button>
+          <button type="button" class="btn btn-sm" data-afinar-gravar="${it.id}">Guardar mínimo</button></div>
+      </div>`:''}`;
     }
     return `<div class="corrigir-q">
       <div class="enun">${n}. ${esc(it.enunciado)}</div>${resp}${extra}</div>`;
@@ -2930,10 +2958,52 @@ function modalCorrigir(l){
     const e90=f.querySelector('#cNota90');
     if(e90) e90.textContent='\u00b7 '+nm(s*0.9)+' a 90%';
   };
-  f.querySelectorAll('[data-sug]').forEach(b=>b.addEventListener('click',()=>{
-    const c=f.querySelector('[data-p="'+b.dataset.sug+'"]');
-    if(c){ c.value=b.dataset.v; c.focus(); soma(); }
-  }));
+  /* Afinar o minimo sem sair da correcao: a sugestao falhou uma ideia certa
+     escrita por outras palavras, acrescenta-se a forma ali mesmo, com a
+     resposta do aluno a vista. Grava no TESTE, por isso a proxima entrega
+     ja beneficia - e assim o modelo melhora a cada turma. */
+  const repintarSug=id=>{
+    const it=aplItens.find(x=>x.id===id);
+    const sg=sugerirPontos(aplEsperados[id], (l.respostas||{})[id], it.pontos, it.enunciado);
+    f.querySelector(`[data-sugchip="${id}"]`).innerHTML=sugChip(it,sg);
+    f.querySelector(`[data-sugdet="${id}"]`).innerHTML=sugDet(it,sg);
+  };
+  f.addEventListener('click',async e=>{
+    const s=e.target.closest('[data-sug]');
+    if(s){
+      const c=f.querySelector('[data-p="'+s.dataset.sug+'"]');
+      if(c){ c.value=s.dataset.v; c.focus(); soma(); }
+      return;
+    }
+    const ab=e.target.closest('[data-afinar]');
+    if(ab){
+      const id=ab.dataset.afinar, ed=f.querySelector(`[data-suged="${id}"]`);
+      const ta=ed.querySelector('textarea');
+      ta.value=aplEsperados[id]||''; ed.hidden=false;
+      /* os tres topicos a vista de uma vez, sem andar com a barra */
+      ta.style.height='auto'; ta.style.height=(ta.scrollHeight+6)+'px'; ta.focus();
+      return;
+    }
+    const fe=e.target.closest('[data-afinar-fechar]');
+    if(fe){ f.querySelector(`[data-suged="${fe.dataset.afinarFechar}"]`).hidden=true; return; }
+    const gr=e.target.closest('[data-afinar-gravar]');
+    if(gr){
+      const id=gr.dataset.afinarGravar, ed=f.querySelector(`[data-suged="${id}"]`);
+      const novo=ed.querySelector('textarea').value.split('\n').map(x=>x.trim()).filter(Boolean).join('\n');
+      gr.disabled=true; gr.textContent='A guardar…';
+      try{ await rpc('teste_esperado_gravar',{p_token:sessao.token,p_aplicacao_id:a.id,p_item_id:id,p_esperado:novo}); }
+      catch(err){
+        gr.disabled=false; gr.textContent='Guardar mínimo';
+        if(/teste_esperado_gravar/.test(String(err&&err.message)))
+          return toast('Para guardar daqui falta correr o SQL 20 no Supabase.','err');
+        return tratar(err);
+      }
+      gr.disabled=false; gr.textContent='Guardar mínimo';
+      if(novo) aplEsperados[id]=novo; else delete aplEsperados[id];
+      ed.hidden=true; repintarSug(id);
+      toast('Mínimo guardado. Vale já para as outras entregas.');
+    }
+  });
   f.querySelectorAll('[data-p]').forEach(i=>i.addEventListener('input',soma));
   soma();
 
