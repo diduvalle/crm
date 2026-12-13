@@ -112,6 +112,15 @@ td .tag{align-self:auto}
 .t-acoes{display:flex;align-items:center;justify-content:flex-end;gap:2px}
 .t-acoes .tc-lixo{opacity:1}
 /* atribuir o badge de cada formando */
+/* o nome da formacao da turma, por cima da lista */
+.bdg-curso{margin-bottom:16px}
+.bdg-curso-g{display:grid;grid-template-columns:1fr 1.3fr;gap:14px}
+@media (max-width:760px){.bdg-curso-g{grid-template-columns:1fr}}
+.bdg-curso-pe{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
+/* quem nao teve acesso fica a parte, recolhido, no fim da tabela */
+tr.bdg-sep td{background:var(--surface2);padding:6px 10px}
+tr.bdg-sep .btn-ghost{display:inline-flex;align-items:center;gap:8px}
+tr.bdg-sep .btn-ghost svg{width:16px;height:16px}
 .cod-b{display:flex;align-items:center;gap:6px}
 .cod-b input{width:112px;font:inherit;font-size:.82rem;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)}
 .cod-b input:focus{outline:0;border-color:var(--g500)}
@@ -1340,9 +1349,13 @@ async function carregarSessoes(t){
    O botão envia a UMA pessoa de cada vez, de propósito: são poucos, e assim
    vê-se o que aconteceu a cada um antes de avançar para o seguinte. ====== */
 let selosSess=null, selosEmail=null, selosCumLaude=null;
+/* selosCurso: o nome da formacao gravado na turma (vazio = o de sempre).
+   selosVerFora: se a parte "sem login enviado" esta aberta - sobrevive ao
+   recarregar da lista, para nao se fechar debaixo de quem acabou de gerar. */
+let selosCurso=null, selosVerFora=false;
 
 async function abrirSelos(t){
-  turmaAtual=t; selosSess=null;
+  turmaAtual=t; selosSess=null; selosVerFora=false;
   lembrar('badges/'+rotaTurma(t));
   mostrarVista('vSelos');
   $('#hTitulo').textContent='Badges · '+(t.nome||('Turma '+t.codigo));
@@ -1358,7 +1371,8 @@ async function abrirSelos(t){
 
   /* Emitir os que faltam AO ABRIR: assim chega-se a este ecra com toda a gente
      ja com o seu badge, e o unico botao a carregar e o "Enviar". Quem ja tem
-     fica como esta - o servidor so cria para quem nao tem. */
+     fica como esta - o servidor so cria para quem nao tem. Desde o SQL 21 so
+     cria para quem teve acesso a app (recebeu o login, entrou ou entregou). */
   try{ await rpc('badges_emitir',{p_token:sessao.token,p_repo_turma_id:t.id}); }
   catch(e){
     if(/PGRST202|Could not find the function/.test((e&&e.message)||'')) toast('Falta correr o SQL 07-badges.sql no Supabase.','err');
@@ -1369,37 +1383,68 @@ async function abrirSelos(t){
 }
 
 async function carregarSelos(t){
-  let lista;
+  let lista, comAcesso=true, cursoT='', formT='';
   /* quem tem o cum laude: pergunta-se à parte, para não mexer no repo_selos,
      que vive no SQL do projeto antigo e é lido pelas duas apps */
   try{ selosCumLaude=await rpc('badge_cum_laude_de',{p_token:sessao.token,p_repo_turma_id:t.id}); }
   catch(e){ selosCumLaude=null; }
-  try{ lista=await rpc('repo_selos',{p_token:sessao.token,p_repo_turma_id:t.id}); }
-  catch(e){ return tratar(e); }
+  /* badges_lista (SQL 21) diz, de cada pessoa, se teve acesso à app, e traz o
+     nome da formação da turma. Sem o SQL 21 volta a lista de antes: a turma
+     inteira, sem o cartão do nome. */
+  try{
+    const r=await rpc('badges_lista',{p_token:sessao.token,p_repo_turma_id:t.id});
+    lista=(r&&r.lista)||[]; cursoT=(r&&r.curso)||''; formT=(r&&r.formacao)||'';
+  }catch(e){
+    if(!/PGRST202|Could not find the function/.test((e&&e.message)||'')) return tratar(e);
+    comAcesso=false;
+    toast('Para a lista mostrar só quem recebeu o login, falta correr o SQL 21 no Supabase.','warn');
+    try{ lista=await rpc('repo_selos',{p_token:sessao.token,p_repo_turma_id:t.id}); }
+    catch(e2){ return tratar(e2); }
+  }
+  selosCurso={curso:cursoT, formacao:formT};
 
-  const semDestino=lista.filter(x=>!x.destino).length;
+  /* Na lista entra quem teve acesso - recebeu o login, entrou na app ou
+     entregou trabalho - e quem já recebeu o badge. Os outros ficam no fim,
+     recolhidos: numa formação curta só parte da turma recebe o login, e o
+     badge não é para quem nunca lá esteve. */
+  const temAcesso=x=>!comAcesso || !!(x.acesso||x.enviado_em);
+  const dentro=lista.filter(temAcesso), foraL=lista.filter(x=>!temAcesso(x));
+  if(!dentro.length && foraL.length) selosVerFora=true;
+  const semDestino=dentro.filter(x=>!x.destino).length;
+
+  const cartaoCurso = !comAcesso ? '' : `<div class="card card-pad bdg-curso">
+      <div class="bdg-curso-g">
+        <div class="field"><label for="bdgCurso">Nome da formação no badge</label>
+          <input id="bdgCurso" maxlength="120" value="${esc(cursoT)}" placeholder="${esc(CURSO_BASE)}">
+          <span class="hint">O título do badge, e o nome que fica no perfil do LinkedIn.</span></div>
+        <div class="field"><label for="bdgFormacao">Linha «Formação» da página</label>
+          <input id="bdgFormacao" maxlength="160" value="${esc(formT)}" placeholder="${esc(FORMACAO_BASE)}">
+          <span class="hint">O detalhe por baixo - pode levar o código oficial do curso.</span></div>
+      </div>
+      <div class="bdg-curso-pe"><span class="hint">Vale para os badges ainda por enviar. Os já enviados ficam como foram.</span>
+        <button class="btn btn-sm" id="bdgCursoGravar">Guardar o nome</button></div>
+    </div>`;
+
   const topo=`<button class="voltar" id="voltarTurmas2">${ic('seta')}${rotuloVoltar()}</button>
     <div class="section-head" style="margin-bottom:16px">
       <div><h3>Badges de conclusão</h3>
-        <div class="sub">Cada formando recebe o link do seu badge em crm.cr0x.org.${
+        <div class="sub">${comAcesso
+          ? 'Só para quem teve acesso à app: recebeu o login, entrou ou entregou trabalho.'
+          : 'Cada formando recebe o link do seu badge em crm.cr0x.org.'}${
           semDestino?` <span style="color:var(--warn)">${semDestino} ainda sem badge gerado.</span>`:''}</div></div>
       <button class="chip" id="verEmailBadge">${ic('mail')} Texto do email</button>
-    </div>`;
+    </div>` + cartaoCurso;
 
-  $('#vSelos').innerHTML = topo + (!lista.length
-    ? `<div class="empty">${ic('gente')}<strong>Sem formandos com email</strong>
-        <span>Os badges enviam-se para o email pessoal de cada formando.</span></div>`
-    : `<div class="table-wrap"><table><thead><tr>
-        <th>Formando</th><th>Badge</th><th title="Um por turma, dado por si">Cum laude</th><th>Estado</th><th>Abriu</th><th></th>
-      </tr></thead><tbody>${lista.map(x=>{
+  const linha=(x,fora)=>{
         /* o que se mostra e o CODIGO, venha ele da pasta antiga (/b/CODIGO/)
            ou da pagina nova (/b/?c=CODIGO) - o endereco fica no link */
         const curto=x.destino?esc(String(x.destino).replace(/^https?:\/\/crm\.cr0x\.org\/b\//,'').replace(/^\?c=/,'').replace(/\/$/,'')):'';
-        return `<tr>
+        return `<tr${fora?` class="bdg-fora${selosVerFora?'':' hidden'}"`:''}>
           <td><div class="cell-main">${esc(x.nome)}</div><div class="cell-sub">${esc(x.email||'sem email')}</div></td>
           <td>${x.destino
               ? `<a href="${esc(x.destino)}" target="_blank" rel="noopener" class="chip">${curto}</a>`
                 + `<button class="trocar" data-trocar="${esc(x.username)}" title="Trocar o badge desta pessoa">${ic('lapis')}</button>`
+              : fora ? `<button class="btn-sec btn-xs" data-gerar="${x.user_id}">Gerar badge</button>`
               : campoBadge(x.username)}</td>
           <td class="t-center">${x.destino
               ? '<button class="cl-b'+(x.user_id===selosCumLaude?' on':'')+'" data-cumlaude="'+x.user_id+'"'
@@ -1411,6 +1456,7 @@ async function carregarSelos(t){
               ? '<span class="pill red">Não aprovado</span>'
               : x.erro
               ? `<span class="pill red" title="${esc(x.erro)}">Erro</span>`
+              : fora && !x.enviado_em ? '<span class="pill grey">Sem login enviado</span>'
               : x.enviado_em ? `<span class="pill green">Enviado · ${dt(x.enviado_em)}</span>`
                              : '<span class="pill amber">Por enviar</span>'}</td>
           <td>${x.cliques ? `<span class="pill grey">${x.cliques}×</span>` : '<span class="muted">-</span>'}</td>
@@ -1422,8 +1468,32 @@ async function carregarSelos(t){
                       : `<button class="btn btn-sm" data-enviar="${x.acesso_id}">Enviar</button>`)
                   : ''}
                  ${x.enviado_em ? '' : `<button class="btn-danger btn-sm" data-trancar="${x.acesso_id}" title="Não aprovado - tranca o envio">Não aprovado</button>`}`}</td>
-        </tr>`;}).join('')}</tbody></table></div>`);
+        </tr>`;};
+  const sep = !foraL.length ? '' : `<tr class="bdg-sep"><td colspan="6">
+      <button class="btn-ghost btn-sm" id="bdgVerFora" aria-expanded="${selosVerFora}">${ic('gente')}<span>${
+        plural(foraL.length,'pessoa','pessoas')} sem login enviado · ${selosVerFora?'esconder':'mostrar'}</span></button></td></tr>`;
 
+  $('#vSelos').innerHTML = topo + (!lista.length
+    ? `<div class="empty">${ic('gente')}<strong>Sem formandos com email</strong>
+        <span>Os badges enviam-se para o email pessoal de cada formando.</span></div>`
+    : (!dentro.length ? `<p class="hint" style="margin:0 0 10px">Ainda ninguém desta turma tem o login enviado. Envia-o no Roster, ou gera o badge a quem precisar aqui em baixo.</p>` : '')
+      + `<div class="table-wrap"><table><thead><tr>
+        <th>Formando</th><th>Badge</th><th title="Um por turma, dado por si">Cum laude</th><th>Estado</th><th>Abriu</th><th></th>
+      </tr></thead><tbody>${dentro.map(x=>linha(x,false)).join('')}${sep}${foraL.map(x=>linha(x,true)).join('')}</tbody></table></div>`);
+
+  const vf=$('#bdgVerFora');
+  if(vf) vf.addEventListener('click',()=>{
+    selosVerFora=!selosVerFora;
+    document.querySelectorAll('tr.bdg-fora').forEach(r=>r.classList.toggle('hidden',!selosVerFora));
+    vf.setAttribute('aria-expanded',selosVerFora);
+    vf.querySelector('span').textContent=plural(foraL.length,'pessoa','pessoas')+' sem login enviado · '+(selosVerFora?'esconder':'mostrar');
+  });
+  document.querySelectorAll('[data-gerar]').forEach(b=>b.addEventListener('click',()=>gerarBadgeUm(t,b.dataset.gerar,b)));
+  const cg=$('#bdgCursoGravar');
+  if(cg) cg.addEventListener('click',()=>gravarCursoBadge(t,cg));
+  [$('#bdgCurso'),$('#bdgFormacao')].forEach(i=>i&&i.addEventListener('keydown',ev=>{
+    if(ev.key==='Enter'){ ev.preventDefault(); gravarCursoBadge(t,cg); }
+  }));
   $('#voltarTurmas2').addEventListener('click',voltarATurmas);
   document.querySelectorAll('[data-enviar]').forEach(b=>b.addEventListener('click',
     ()=>enviarSelo(t,b.dataset.enviar,b)));
@@ -1449,6 +1519,56 @@ async function carregarSelos(t){
   document.querySelectorAll('[data-cumlaude]').forEach(b=>b.addEventListener('click',()=>darCumLaude(t, b.dataset.cumlaude)));
   const vb=$('#verEmailBadge');
   if(vb) vb.addEventListener('click',()=>modalEmailBadge(t));
+}
+
+/* ---------- O nome da formação no badge ----------
+   Todos os badges saíam com o nome do curso do IEFP. Cada turma pode ter o
+   seu: o servidor grava-o na turma e muda os badges ainda por enviar. Se o
+   texto do email ainda fala do nome antigo, troca-se lá também - senão o
+   email dizia uma coisa e o badge outra. */
+const CURSO_BASE='Formação prática em CRM', FORMACAO_BASE='Administração de CRM & RGPD';
+function emailComCurso(v,antigo,novo){
+  if(!v||!novo||novo===antigo) return null;
+  const n={assunto:v.assunto||'',cabecalho:v.cabecalho||'',saudacao:v.saudacao||'',
+    titulo:v.titulo||'',texto:v.texto||'',botao:v.botao||'',rodape:v.rodape||''};
+  const troca=x=>{ let o=x.split(antigo).join(novo);
+    /* "Concluíste a formação prática em CRM." -> "Concluíste a formação <nome>." */
+    if(antigo===CURSO_BASE) o=o.split('formação prática em CRM').join('formação '+novo);
+    return o; };
+  let mudou=false;
+  ['assunto','cabecalho','titulo','texto'].forEach(k=>{ const o=troca(n[k]); if(o!==n[k]){ n[k]=o; mudou=true; } });
+  return mudou?n:null;
+}
+async function gravarCursoBadge(t,btn){
+  const c=$('#bdgCurso').value.trim(), f=$('#bdgFormacao').value.trim();
+  const antes=(selosCurso&&selosCurso.curso)||CURSO_BASE;
+  if(btn) btn.disabled=true;
+  let r;
+  try{ r=await rpc('badges_curso_gravar',{p_token:sessao.token,p_repo_turma_id:t.id,p_curso:c,p_formacao:f}); }
+  catch(e){ if(btn) btn.disabled=false; return tratar(e); }
+  let maisEmail='';
+  const novo=emailComCurso(selosEmail,antes,c||CURSO_BASE);
+  if(novo){
+    try{
+      await rpc('repo_selos_email',{p_token:sessao.token,p_repo_turma_id:t.id,
+        p_assunto:novo.assunto,p_cabecalho:novo.cabecalho,p_saudacao:novo.saudacao,
+        p_titulo:novo.titulo,p_texto:novo.texto,p_botao:novo.botao,p_rodape:novo.rodape});
+      Object.assign(selosEmail,novo); maisEmail=' O texto do email também.';
+    }catch(e){ maisEmail=' O texto do email ficou como estava.'; }
+  }
+  const mud=(r&&+r.mudados)||0, env=(r&&+r.enviados)||0;
+  toast('Nome guardado'+(mud?' em '+plural(mud,'badge por enviar','badges por enviar'):'')+'.'
+    +(env?' '+plural(env,'já enviado fica como estava','já enviados ficam como estavam')+'.':'')+maisEmail);
+  carregarSelos(t);
+}
+/* Quem está à parte (sem login registado) pode ter recebido o acesso por
+   outra via: um botão gera-lhe o badge, a ele só. */
+async function gerarBadgeUm(t,userId,btn){
+  btn.disabled=true; btn.textContent='A gerar…';
+  try{ await rpc('badge_emitir_um',{p_token:sessao.token,p_repo_turma_id:t.id,p_user_id:userId}); }
+  catch(e){ btn.disabled=false; btn.textContent='Gerar badge'; return tratar(e); }
+  toast('Badge gerado. Já se pode enviar.');
+  carregarSelos(t);
 }
 
 /* ---------- Atribuir o badge de cada formando ----------

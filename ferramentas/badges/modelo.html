@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{NOME}} concluiu Formação prática em CRM</title>
+<title>{{NOME}} concluiu {{CURSO}}</title>
 <meta name="robots" content="noindex">
-<meta name="description" content="Página de verificação do badge de {{NOME}}. Formação prática em CRM, {{MES}}.">
+<meta name="description" content="Página de verificação do badge de {{NOME}}. {{CURSO}}, {{MES}}.">
 <meta name="theme-color" content="#efe9dd">
 <meta property="og:type" content="website">
-<meta property="og:title" content="{{NOME}} concluiu Formação prática em CRM">
-<meta property="og:description" content="Prática completa de um CRM: empresas e contactos, propostas e pipeline, campanhas, apoio ao cliente e conformidade com o RGPD.">
+<meta property="og:title" content="{{NOME}} concluiu {{CURSO}}">
+<meta property="og:description" content="Formação em gestão da relação com o cliente (CRM), concluída com a aprovação do formador.">
 <meta property="og:url" content="https://crm.cr0x.org/b/{{CODIGO}}/">
 <meta property="og:image" content="https://crm.cr0x.org/b/{{CODIGO}}/selo.png">
 <meta property="og:image:width" content="1200">
@@ -158,13 +158,13 @@ body.cumlaude .eyebrow{color:#6b4f08}
     <div>
       <p class="eyebrow">Concluiu a formação</p>
       <h1>{{NOME}}</h1>
-      <p class="cred">Formação prática em CRM</p>
+      <p class="cred">{{CURSO}}</p>
     </div>
   </div>
 
   <dl>
     <dt>Concluído</dt><dd>{{MES}}</dd>
-    <dt>Formação</dt><dd>Administração de CRM &amp; RGPD</dd>
+    <dt>Formação</dt><dd>{{FORMACAO}}</dd>
     
     <dt>Formador</dt><dd><a class="pessoa" href="https://www.linkedin.com/in/ldvale/" target="_blank" rel="noopener">Diogo du Valle</a></dd>
     <dt>Contexto</dt><dd>{{CONTEXTO}}</dd>
@@ -172,7 +172,7 @@ body.cumlaude .eyebrow{color:#6b4f08}
   </dl>
 
   <div class="acoes">
-    <a class="btn" href="https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&amp;name=Forma%C3%A7%C3%A3o+pr%C3%A1tica+em+CRM&amp;organizationId=146598800&amp;issueYear=2026&amp;issueMonth=8&amp;certUrl=https%3A%2F%2Fcrm.cr0x.org%2Fb%2F{{CODIGO}}%2F&amp;certId={{CODIGO}}" target="_blank" rel="noopener">Adicionar ao perfil do LinkedIn</a>
+    <a class="btn" href="https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&amp;name={{CURSO_URL}}&amp;organizationId=146598800&amp;issueYear={{ANO}}&amp;issueMonth={{MES_NUM}}&amp;certUrl=https%3A%2F%2Fcrm.cr0x.org%2Fb%2F{{CODIGO}}%2F&amp;certId={{CODIGO}}" target="_blank" rel="noopener">Adicionar ao perfil do LinkedIn</a>
     <a class="btn sec" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fcrm.cr0x.org%2Fb%2F{{CODIGO}}%2F" target="_blank" rel="noopener">Publicar</a>
     <a class="btn sec" href="selo-quadrado.png" download="badge-{{SLUG}}.png">Descarregar</a>
   </div>
@@ -181,7 +181,7 @@ body.cumlaude .eyebrow{color:#6b4f08}
     <h2>Perguntas</h2>
       <details>
         <summary>O que é este badge?</summary>
-        <div class="resp">O registo de que {{NOME}} concluiu um módulo de formação prática em CRM, em {{MES}}. É o equivalente digital de um carimbo: esteve, fez e concluiu.</div>
+        <div class="resp">O registo de que {{NOME}} concluiu {{CURSO_FRASE}}, em {{MES}}. É o equivalente digital de um carimbo: esteve, fez e concluiu.</div>
       </details>
       <details>
         <summary>Quem o emitiu?</summary>
@@ -193,7 +193,7 @@ body.cumlaude .eyebrow{color:#6b4f08}
       </details>
       <details>
         <summary>O que foi preciso para o receber?</summary>
-        <div class="resp">Concluir os trabalhos práticos do módulo e a avaliação final. Quem não concluiu não recebe - a lista de quem recebe é feita à mão, nome a nome.</div>
+        <div class="resp">Concluir a formação, com a aprovação do formador. Quem não concluiu não recebe - a lista de quem recebe é feita à mão, nome a nome.</div>
       </details>
       <details>
         <summary>Como sei que é verdadeiro?</summary>
@@ -215,6 +215,6 @@ body.cumlaude .eyebrow{color:#6b4f08}
   </footer>
 
 </div>
-<script type="application/ld+json">{"@context":["https://www.w3.org/ns/credentials/v2","https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.3.json"],"id":"https://crm.cr0x.org/b/{{CODIGO}}/","type":["VerifiableCredential","OpenBadgeCredential"],"name":"Formação prática em CRM","issuer":{"id":"https://crm.cr0x.org/","type":["Profile"],"name":"crm.cr0x.org","url":"https://crm.cr0x.org/"},"validFrom":"{{DATA_ISO}}","credentialSubject":{"type":["AchievementSubject"],"identifier":[{"type":"IdentityObject","identityType":"name","hashed":false,"identityHash":"{{NOME}}"}],"achievement":{"id":"https://crm.cr0x.org/b/#achievement","type":["Achievement"],"name":"Formação prática em CRM","description":"Prática completa de um CRM: empresas e contactos, propostas e pipeline, campanhas, apoio ao cliente e conformidade com o RGPD.","criteria":{"narrative":"Concluir os trabalhos práticos do módulo e a avaliação final."},"image":{"id":"https://crm.cr0x.org/b/{{CODIGO}}/selo.png","type":"Image"}}}}</script>
+<script type="application/ld+json">{"@context":["https://www.w3.org/ns/credentials/v2","https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.3.json"],"id":"https://crm.cr0x.org/b/{{CODIGO}}/","type":["VerifiableCredential","OpenBadgeCredential"],"name":"{{CURSO_JSON}}","issuer":{"id":"https://crm.cr0x.org/","type":["Profile"],"name":"crm.cr0x.org","url":"https://crm.cr0x.org/"},"validFrom":"{{DATA_ISO}}","credentialSubject":{"type":["AchievementSubject"],"identifier":[{"type":"IdentityObject","identityType":"name","hashed":false,"identityHash":"{{NOME}}"}],"achievement":{"id":"https://crm.cr0x.org/b/#achievement","type":["Achievement"],"name":"{{CURSO_JSON}}","description":"Formação em gestão da relação com o cliente (CRM), concluída com a aprovação do formador.","criteria":{"narrative":"Concluir a formação, com a aprovação do formador."},"image":{"id":"https://crm.cr0x.org/b/{{CODIGO}}/selo.png","type":"Image"}}}}</script>
 </body>
 </html>

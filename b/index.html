@@ -160,7 +160,7 @@ body.cumlaude .eyebrow{color:#6b4f08}
     <div>
       <p class="eyebrow">Concluiu a formação</p>
       <h1 id="bNome">&nbsp;</h1>
-      <p class="cred">Formação prática em CRM</p>
+      <p class="cred" id="bCurso">Formação prática em CRM</p>
     </div>
   </div>
 
@@ -183,7 +183,7 @@ body.cumlaude .eyebrow{color:#6b4f08}
     <h2>Perguntas</h2>
       <details>
         <summary>O que é este badge?</summary>
-        <div class="resp">O registo de que <span class="bNomeTxt"></span> concluiu um módulo de formação prática em CRM, em <span class="bMesTxt"></span>. É o equivalente digital de um carimbo: esteve, fez e concluiu.</div>
+        <div class="resp">O registo de que <span class="bNomeTxt"></span> concluiu <span class="bCursoTxt">a formação prática em CRM</span>, em <span class="bMesTxt"></span>. É o equivalente digital de um carimbo: esteve, fez e concluiu.</div>
       </details>
       <details>
         <summary>Quem o emitiu?</summary>
@@ -195,7 +195,7 @@ body.cumlaude .eyebrow{color:#6b4f08}
       </details>
       <details>
         <summary>O que foi preciso para o receber?</summary>
-        <div class="resp">Concluir os trabalhos práticos do módulo e a avaliação final. Quem não concluiu não recebe - a lista de quem recebe é feita à mão, nome a nome.</div>
+        <div class="resp">Concluir a formação, com a aprovação do formador. Quem não concluiu não recebe - a lista de quem recebe é feita à mão, nome a nome.</div>
       </details>
       <details>
         <summary>Como sei que é verdadeiro?</summary>
@@ -243,6 +243,10 @@ body.cumlaude .eyebrow{color:#6b4f08}
   var COD=(P.get('c')||P.get('b')||location.hash.replace('#','')||'').trim();
   var B=null;
 
+  /* "concluiu a formação prática em CRM" e "concluiu a formação Customer
+     Relationship Management": um nome que ja comeca por Formação nao a repete */
+  function cursoNaFrase(c){ c=String(c||'');
+    return /^forma[çc][ãa]o\b/i.test(c) ? 'a '+c.charAt(0).toLowerCase()+c.slice(1) : 'a formação '+c; }
   function txt(sel,v){ document.querySelectorAll(sel).forEach(function(e){ e.textContent=v; }); }
 
   if(!COD){ document.body.dataset.estado='nao-existe'; return; }
@@ -280,6 +284,8 @@ body.cumlaude .eyebrow{color:#6b4f08}
     txt('#bNome',d.nome); txt('.bNomeTxt',d.nome);
     txt('#bMes',d.mes);   txt('.bMesTxt',d.mes);
     txt('#bContexto',d.contexto); txt('#bCodigo',d.codigo);
+    /* o nome da formacao vem do badge: cada turma pode ter o seu */
+    txt('#bCurso',d.curso); txt('.bCursoTxt',cursoNaFrase(d.curso));
     /* as estrelas ganhas por cima, e o ouro se for cum laude */
     var dist=document.getElementById('seloDistincao');
     if(dist) dist.innerHTML=estrelas(Math.max(0,Math.min(4,+d.estrelas||0)));
@@ -310,8 +316,8 @@ body.cumlaude .eyebrow{color:#6b4f08}
       credentialSubject:{type:['AchievementSubject'],
         identifier:[{type:'IdentityObject',identityType:'name',hashed:false,identityHash:d.nome}],
         achievement:{id:'https://crm.cr0x.org/b/#achievement',type:['Achievement'],name:d.curso,
-          description:'Prática completa de um CRM: empresas e contactos, propostas e pipeline, campanhas, apoio ao cliente e conformidade com o RGPD.',
-          criteria:{narrative:'Concluir os trabalhos práticos do módulo e a avaliação final.'},
+          description:'Formação em gestão da relação com o cliente (CRM), concluída com a aprovação do formador.',
+          criteria:{narrative:'Concluir a formação, com a aprovação do formador.'},
           image:{id:'https://crm.cr0x.org/b/selo.png',type:'Image'}}}});
     document.body.dataset.estado='pronto';
   }
@@ -350,7 +356,7 @@ body.cumlaude .eyebrow{color:#6b4f08}
       x.fillStyle='#171412'; x.font='800 78px Archivo,sans-serif';
       x.fillText(B.nome,540,872);
       x.fillStyle='#4a423c'; x.font='800 34px Archivo,sans-serif';
-      x.fillText(B.curso,540,922);
+      x.fillText(B.curso,540,922,980);
       x.fillStyle=acento; x.fillRect(435,958,210,5);
       try{ x.letterSpacing='3px'; }catch(e){}
       x.fillStyle='#8a7f75'; x.font="400 21px 'Space Mono',monospace";

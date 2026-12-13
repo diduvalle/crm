@@ -67,6 +67,26 @@ if (FICHEIRO) {
   console.log(badges.length + ' badges no Supabase');
 }
 
+/* So ganham pasta os badges que ja foram ENVIADOS. O Repo cria o badge ao
+   abrir o ecra, muito antes de o enviar - e uma pasta escrita nessa altura
+   ficava com o nome da formacao que houvesse no dia, sem volta: este
+   gerador nunca reescreve uma pasta. Enquanto nao segue, o nome pode mudar
+   no Repo; a pagina /b/?c= mostra sempre o que esta no Supabase. */
+if (!FICHEIRO) {
+  const r = await fetch(URL.replace(/\/+$/, '') + '/rest/v1/repo_acessos'
+    + '?select=destino&enviado_em=not.is.null&destino=not.is.null',
+    { headers: { apikey: KEY, authorization: 'Bearer ' + KEY } });
+  if (!r.ok) { console.error('Supabase (repo_acessos) respondeu ' + r.status + ': ' + (await r.text()).slice(0, 300)); process.exit(1); }
+  const enviados = new Set();
+  for (const a of await r.json()) {
+    const m = String(a.destino).match(/[?&]c=([A-Za-z0-9]+)|\/b\/([A-Za-z0-9]+)\/?$/);
+    if (m) enviados.add(m[1] || m[2]);
+  }
+  const antes = badges.length;
+  badges = badges.filter(b => enviados.has(b.codigo));
+  console.log(badges.length + ' de ' + antes + ' ja enviados');
+}
+
 const existentes = new Set(fs.existsSync(SAIDA)
   ? fs.readdirSync(SAIDA).filter(d => fs.existsSync(path.join(SAIDA, d, 'index.html')))
   : []);
@@ -137,7 +157,7 @@ body{width:1200px;height:630px;background:#efe9dd;color:#171412;overflow:hidden;
 <body class="${v.CLASSE_BODY}">${svg}<div>
 <p class="rotulo">Concluiu a formação</p>
 <h1 class="nome">${v.NOME}</h1>
-<p class="curso">Formação prática em CRM</p>
+<p class="curso">${v.CURSO}</p>
 <p class="pe">${v.MES} · crm.cr0x.org</p></div>`;
 
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
@@ -147,10 +167,19 @@ const pQ = await browser.newPage({ viewport: { width: 1080, height: 1080 }, devi
 let feitos = 0;
 for (const b of faltam) {
   const n = Math.max(0, Math.min(4, +b.estrelas || 0));
+  const curso = String(b.curso || 'Formação prática em CRM');
   const v = {
     NOME: esc(b.nome), CODIGO: b.codigo, MES: esc(b.mes),
     DATA_ISO: String(b.data_iso || '').slice(0, 10) + 'T00:00:00Z',
-    CONTEXTO: esc(b.contexto), SLUG: String(b.nome || 'badge').normalize('NFD')
+    CONTEXTO: esc(b.contexto),
+    /* o nome da formacao vem do badge: o Repo deixa cada turma ter o seu */
+    CURSO: esc(curso), FORMACAO: esc(b.formacao || 'Administração de CRM & RGPD'),
+    CURSO_FRASE: esc(/^forma[çc][ãa]o\b/i.test(curso) ? 'a ' + curso.charAt(0).toLowerCase() + curso.slice(1) : 'a formação ' + curso),
+    CURSO_URL: encodeURIComponent(curso),
+    CURSO_JSON: JSON.stringify(curso).slice(1, -1).replace(/</g, '\\u003c'),
+    ANO: String(b.data_iso || '').slice(0, 4) || String(new Date().getFullYear()),
+    MES_NUM: String(+String(b.data_iso || '').slice(5, 7) || new Date().getMonth() + 1),
+    SLUG: String(b.nome || 'badge').normalize('NFD')
       .replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
     ESTRELAS: estrelas(n),
     CLASSE_OURO: b.cum_laude ? 'ouro' : '',
